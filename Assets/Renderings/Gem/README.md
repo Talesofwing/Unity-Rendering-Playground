@@ -1,36 +1,46 @@
 # GEM
 
-藝術化的 UV distortion 實現的寶石。
+An artistic gemstone effect created with **UV distortion**.
 
-參考 [The Unity Shaders Bible](https://jettelly.com/store/the-unity-shaders-bible) 實現的寶石效果。加入了 **RGB Shift** 效果。
+Based on the gemstone effect from [The Unity Shaders Bible](https://jettelly.com/store/the-unity-shaders-bible), with an added **RGB Shift** effect.
 
-### 說明
+### How It Works
+
+The shader simulates a texture inside the gem by calculating view-dependent offsets in tangent space, producing a faux refraction effect.
 
 ```hlsl
-// 模擬貼圖在 GEM 的內部:
-//  在 Tangent Space 下計算偏移量，得到仿折射的效果
-float3 viewDirectionTS = mul(tangentToWorld, viewDirectionWS);  // 因為tangentToWorld 是正交矩陣，轉置 = 逆矩陣
-float2 viewDirOffset = _Offset * viewDirectionTS.xy;
+// Vertex shader
+// The TBN basis is orthonormal, so its transpose equals its inverse
+float3 viewDirectionTS = mul(tangentToWorld, viewDirectionWS);
+OUT.viewDirectionTS = viewDirectionTS;
+
+// Fragment shader
+float3 viewDirTS = normalize(IN.viewDirectionTS);
+float2 viewDirOffset = _Offset * viewDirTS.xy;
 ```
 
-貼圖的 `r` 作為新的 `uv` 值: 偏白和偏黑在兩端，可以得到錯位效果
-```cpp
+The texture's `r` channel is used as a new UV value: black `0` maps to `(0, 0)`, white `1` maps to `(1, 1)`, and intermediate values lie along the diagonal.
+
+```hlsl
 float r1 = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv - viewDirOffset).r;
+// Adding viewDirOffset here counters the earlier subtraction and strengthens the displacement
+float2 uv2 = float2(r1, r1) + viewDirOffset;
 ```
 
-以 `chromaticOffset` 值偏移，分別獲取 `uv2` 位置下的取樣灰諧值，形成 RGB Shift 效果。
-```cpp
-// + viewDirOffset 可以與 - viewDirOffset 相呼應，使錯位效果更強
-float2 uv2 = float2(r1, r1) + viewDirOffset;
-half3 masks = half3 (
+Using `uv2` as the center, the shader samples with positive, zero, and negative offsets along the view direction to create the RGB Shift effect.
+
+```hlsl
+float2 chromaticOffset = _ChromaticOffset * viewDirTS.xy;
+half3 masks = half3(
     SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv2 + chromaticOffset).r,
     SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv2).r,
     SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv2 - chromaticOffset).r
 );
 ```
 
-最後獲取線性插值的最終顏色
-```cpp
+Finally, each RGB channel uses its corresponding mask value to interpolate between `_ColorA` and `_ColorB`.
+
+```hlsl
 half3 color = lerp(_ColorA.rgb, _ColorB.rgb, masks);
 ```
 
