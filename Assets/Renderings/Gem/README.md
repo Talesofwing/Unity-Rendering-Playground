@@ -4,6 +4,8 @@ An artistic gemstone effect created with **UV distortion**.
 
 Based on the gemstone effect from [The Unity Shaders Bible](https://jettelly.com/store/the-unity-shaders-bible), with an added **RGB Shift** effect.
 
+![GEM](../../../Imgs/GEM/01.png)
+
 ### How It Works
 
 The shader simulates a texture inside the gem by calculating view-dependent offsets in tangent space, producing a faux refraction effect.
